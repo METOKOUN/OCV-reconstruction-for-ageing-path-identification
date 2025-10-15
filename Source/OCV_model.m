@@ -1,16 +1,24 @@
+% This Model uses 3 parameters for calibration LAM_anode(Lithiated), LAM_Cathode(Delithiated),
+% LLI_pure (plating SEI or both)
+
 %% Initialization
 clc
 clear
 close all
 
-%% Paths
+%% Select aged scenario 
+
+aged_file_name='OCV_aged_newbalancing_LAM_cathode_LLI_10Ah.xlsx';
+
+%%  Define Paths
 
 currentpath = pwd();
 parentPath = fileparts(currentpath);  
 test_files = fullfile(parentPath, "Test_Data");
 
 %% Define constants
-Cell_capacity = 63; %61.14861; %in Ah
+
+Cell_capacity = 63; % 1.14861 Ah
 
 %% Read fresh data
 basePath = test_files;
@@ -49,7 +57,7 @@ OCP_cathode_transformed = interp1(SOC_cathode_relative,OCP_cathode, SOC_common, 
 OCV_fresh_calculated=OCP_cathode_transformed-OCP_anode_transformed;
 
 %% Loop over aged OCV files
-aged_files = {'OCV_aged_cycle_10.xlsx'};
+aged_files = {aged_file_name};
 cycle_numbers = 1;
 
 LLI_all = [];
@@ -85,10 +93,8 @@ for i = 1:length(aged_files)
     % set up initial guess and bounds
 
     initial_guess = [1, 1, 1];
-    lb = [0,0,26.1];
-    ub = [0.7678,0.7254,50];
-% New: allow wider variation in scaling
-
+    lb = [0,0,0];
+    ub = [1,1,50];
 
     % More thorough fmincon settings
     options = optimoptions('fmincon', ...
@@ -116,7 +122,7 @@ for i = 1:length(aged_files)
     % Run MultiStart with starting points
     % startPoints = RandomStartPointSet('NumStartPoints', 5000);
     % Number of start points you want
-    N = 20000;
+    N = 5000;
 
     % Number of parameters (dimension)
     nParam = length(lb);
@@ -134,14 +140,13 @@ for i = 1:length(aged_files)
 
     [popt, fval] = run(ms, problem, lhsStartPoints);
 
-
     anode_scaling = popt(1); cathode_scaling = popt(2); LLI_value_anode = popt(3);
 
     aa_all(end+1) = anode_scaling;
     ac_all(end+1) = cathode_scaling;
     va_all(end+1) = LLI_value_anode;
     
-    [rmse, capacity_anode_new, capacity_cathode_new, capacity_cell_common_new, OCV_new,OCV_new_interp,rmse_V, capacity_trimmed_model,OCV_trimmed_model] = ...
+    [rmse, capacity_anode_new, capacity_cathode_new, capacity_cell_common_new, OCV_new ,OCV_new_interp,rmse_V, capacity_trimmed_model,OCV_trimmed_model] = ...
         objective_function(popt, OCV_aged{i}, capacity_aged{i}, ...
         ref_capacity_anode, ref_capacity_cathode, ref_OCP_anode, ref_OCP_cathode);
 
@@ -183,12 +188,12 @@ cum_LAM_cathode = cumsum(LAM_cathode_all);
 cum_LLI = cumsum(LLI_all);
 
 %% Visualization (as previously included, plus new RMSE and fade plots)
+
 figure;
 plot(cycle_numbers, 1000*rmse_V, '-o');
 xlabel('Cycle Number'); ylabel('Fit RMSE [mV]');
 title('Fitting Error Across Cycles');
 grid on;
-
 
 color_names = {'b', 'c', 'k'};  % Blue, Cyan, Black
 
@@ -202,7 +207,6 @@ grid on;
 for k = 1:length(b)
     b(k).FaceColor = color_names{k};
 end
-
 
 figure;
 b = bar(cycle_numbers, [cum_LLI; cum_LAM_anode; cum_LAM_cathode]', 'grouped');
@@ -232,7 +236,6 @@ plot(capacity_anode_new,OCP_anode,'--','LineWidth',3)
 xlabel('Relative Cell Capacity [Ah]','FontSize',14)
 ylabel('OCP Anode [V]','FontSize',14)
 title('Anode Electrode Capacity vs Cell Relative Capacity')
-
 
 % figures of electrodes
 figure()
@@ -371,8 +374,8 @@ function [V_mid, dQdV] = computeICA(V, Q)
     Q = Q(ia);
 
     % Downsample 
-    V = V(1:5:end);
-    Q = Q(1:5:end);
+    V = V(1:1:end);
+    Q = Q(1:1:end);
 
     % Smooth voltage before derivative
     if length(V) >= 11
